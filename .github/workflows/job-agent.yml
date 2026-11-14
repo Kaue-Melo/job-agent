@@ -1,21 +1,24 @@
 name: job-agent
 
+# Sem "schedule": o cron do GitHub atrasava horas ou pulava execuções.
+# Os disparos vêm do cron-job.org (8h e 14h em São Paulo) pela API
+# workflow_dispatch; veja "Agendamento" no README.
 on:
-  schedule:
-    # Minutos "quebrados": o GitHub atrasa (ou pula) muito os crons em hora cheia.
-    # Agendado um pouco antes para compensar o atraso normal de alguns minutos.
-    - cron: "47 14 * * *"  # 11h47 em São Paulo (UTC-3) -> turno do meio-dia
-    - cron: "47 21 * * *"  # 18h47 em São Paulo         -> turno da noite
-  workflow_dispatch:        # botão "Run workflow" para rodar na hora
+  workflow_dispatch:
+    inputs:
+      turno:
+        description: "Turno do e-mail (auto = pelo horário atual)"
+        type: choice
+        options: [auto, manha, tarde]
+        default: auto
 
-# Evita duas execuções ao mesmo tempo (ex.: um cron atrasado + um manual)
+# Evita duas execuções ao mesmo tempo (ex.: disparo externo + manual)
 concurrency:
   group: job-agent
   cancel-in-progress: false
 
 permissions:
   contents: read
-  actions: write            # só para o passo de keepalive abaixo
 
 jobs:
   run:
@@ -31,17 +34,9 @@ jobs:
       - run: python -m pytest -q
       - run: python -m agent.main
         env:
-          RUN_SCHEDULE: ${{ github.event.schedule }}   # define o turno mesmo se o cron atrasar
+          RUN_PERIOD: ${{ inputs.turno }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           STANDARD_ANSWERS: ${{ secrets.STANDARD_ANSWERS }}
-      # Repositório público sem commits por 60 dias tem o agendamento desativado.
-      # Reativar o workflow pela API a cada execução renova esse prazo.
-      - name: Keepalive do agendamento
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/job-agent.yml/enable"
