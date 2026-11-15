@@ -122,6 +122,12 @@ class Scorer:
         else:
             classification = "Descartar"
 
+        # Vaga sem descrição (alerta por e-mail): o score não é confiável,
+        # então vai para revisão humana se não for inelegível
+        title_only = job.title_only
+        if title_only and elig.status != "inelegivel":
+            classification = "Revisar"
+
         strengths = [n for n, lvl, _ in req_skills + opt_skills if lvl == "have"]
         gaps = [n for n, lvl, _ in req_skills if lvl != "have"]
         gaps += [f"{n} (desejável)" for n, lvl, _ in opt_skills if lvl != "have"]
@@ -133,7 +139,8 @@ class Scorer:
             score=score,
             classification=classification,
             eligibility=elig.status,
-            eligibility_reason=elig.reason,
+            eligibility_reason=(f"Só título (alerta): abrir a vaga. {elig.reason}"
+                                if title_only and elig.status != "inelegivel" else elig.reason),
             strengths=strengths,
             gaps=gaps,
             required_years=years,

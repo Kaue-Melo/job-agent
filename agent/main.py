@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from .eligibility import FOREIGN_PREFIX
 from .models import compile_any
 from .scoring import Scorer
 from .sources import collect
@@ -25,15 +26,18 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def run_period(now: datetime) -> str:
-    """Turno do e-mail. No GitHub Actions usa o horário agendado (cron em UTC),
-    não o horário real, porque o cron pode atrasar horas."""
-    schedule = os.environ.get("RUN_SCHEDULE", "").split()
-    if len(schedule) == 5 and schedule[1].isdigit():
-        hour_utc = int(schedule[1])
-        local_hour = (datetime.now(timezone.utc).replace(hour=hour_utc).astimezone(now.tzinfo)).hour
-        return "manhã" if local_hour < 15 else "noite"
-    return "manhã" if now.hour < 15 else "noite"
+def run_period(now: datetime, turnos: dict) -> str:
+    """Rótulo do turno para o e-mail.
+
+    Usa RUN_PERIOD (nome do turno enviado pelo agendador externo) quando
+    existe em config; senão, o último turno cuja hora já passou (antes do
+    primeiro turno do dia, vale o último do dia anterior)."""
+    requested = os.environ.get("RUN_PERIOD", "").strip().lower()
+    if requested in turnos:
+        return turnos[requested]["rotulo"]
+    ordered = sorted(turnos.values(), key=lambda t: t["hora"])
+    past = [t for t in ordered if t["hora"] <= now.hour]
+    return (past[-1] if past else ordered[-1])["rotulo"]
 
 
 def run(dry_run: bool = False) -> None:
@@ -41,7 +45,7 @@ def run(dry_run: bool = False) -> None:
     tz = ZoneInfo(cfg["run"]["timezone"])
     now = datetime.now(tz)
     today = now.strftime("%d/%m/%Y")
-    period = run_period(now)
+    period = run_period(now, cfg["run"]["turnos"])
 
     # 1) Coleta
     jobs, source_status = collect(cfg)
@@ -52,13 +56,18 @@ def run(dry_run: bool = False) -> None:
     include, exclude = compile_any(cfg["titles"]["include"]), compile_any(cfg["titles"]["exclude"])
     domestic_loc = compile_any(cfg["domestic"]["location"])
     domestic_title = compile_any(cfg["domestic"]["title"])
+    domestic_alert_loc = compile_any(cfg["domestic"].get("alert_location") or ["$^"])
+    domestic_pay = compile_any(cfg["domestic"].get("pay") or ["$^"])
     seen, filtered, domestic = set(), [], 0
     for j in jobs:
         if j.published and j.published < cutoff:
             continue
         # Vagas só no Brasil ficam de fora (antes do filtro de título,
         # porque "Analista de BI" casaria com '\bbi\b')
-        if domestic_loc.search(j.location or "") or domestic_title.search(j.title):
+        loc = j.location or ""
+        if (domestic_loc.search(loc) or domestic_title.search(j.title)
+                or (j.title_only and domestic_alert_loc.search(loc))
+                or domestic_pay.search(f"{j.title}\n{j.description}")):
             domestic += 1
             continue
         if not include.search(j.title) or exclude.search(j.title):
@@ -83,6 +92,10 @@ def run(dry_run: bool = False) -> None:
     evaluations = [scorer.evaluate(j) for j in filtered]
     candidates = [e for e in evaluations if e.classification in PRIORITY]
     candidates.sort(key=lambda e: (PRIORITY[e.classification], -e.score))
+    # Vagas de alerta com local em outro país: no máximo N por turno
+    max_foreign = cfg.get("alerts", {}).get("max_foreign_per_run", 0)
+    foreign = [e for e in candidates if e.eligibility_reason.startswith(FOREIGN_PREFIX)]
+    candidates = [e for e in candidates if e not in foreign[max_foreign:]]
     selected = candidates[: cfg["run"]["max_per_run"]]
 
     stats = {"date": today, "collected": collected, "domestic": domestic, "title_ok": title_ok,

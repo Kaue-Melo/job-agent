@@ -8,10 +8,18 @@ profile:
   career_start: "2021-01-01"     # início da experiência formal (estágio Whirlpool)
 
 run:
-  max_per_run: 10                # 2 execuções/dia -> no máximo 20 vagas/dia
-  max_age_days: 7                # ignora vagas publicadas há mais de N dias
+  max_per_run: 10                # 2 turnos/dia -> no máximo 20 vagas/dia
+  max_age_days: 21               # ignora vagas publicadas há mais de N dias (a planilha já evita repetir)
   timezone: "America/Sao_Paulo"
-  sources: [himalayas, remotive, remoteok, weworkremotely]
+  # Turnos. Os disparos vêm de um agendador externo (cron-job.org) que chama
+  # o workflow_dispatch com o nome do turno; mude os horários lá também.
+  # Sem turno informado (ex.: "Run workflow" no modo auto), vale o último
+  # turno cuja hora já passou.
+  turnos:
+    manha: {hora: 8,  rotulo: "manhã"}
+    tarde: {hora: 14, rotulo: "tarde"}
+  # remotive: a API pública passou a devolver só ~16 vagas (sem filtro); mantida por ser barata
+  sources: [himalayas, jobicy, remotive, remoteok, weworkremotely]
   # Termos usados nas fontes que aceitam busca (Himalayas)
   search_terms:
     - data analyst
@@ -21,8 +29,20 @@ run:
     - analytics engineer
     - reporting analyst
     - data engineer
+    - data analytics
+    - sql
+    - tableau
+    - product analyst
+    - marketing analyst
+    - business analyst
   search_country: BR            # só vagas abertas a candidatos do Brasil
   search_pages: 5               # páginas por termo (20 vagas cada); o topo é dominado por vagas só-Brasil, filtradas em "domestic"
+  # Jobicy: consultas por filtro (100 vagas cada). Parâmetros da API v2.
+  jobicy_queries:
+    - {industry: data-science}
+    - {geo: latam}
+    - {tag: power bi}
+    - {tag: sql}
 
 sheets:
   monitor_tab: "MONITOR"
@@ -50,8 +70,12 @@ titles:
     - '\btableau\b'
     - '\bsql\b'
     - 'data visuali[sz]'
+    - '\b(product|marketing|growth|web|digital|pricing|revenue|commercial|operations|sales|financial data|crm) analy'
+    - '\banalytics\b'
+    - '\bspotfire\b'
+    - '\blooker\b'
   exclude:
-    - '\bs[eê]nior\b'
+    - '(?<!semi[- ])(?<!mid[/ ])\bs[eê]nior\b'   # "Semi Senior" e "Mid/Senior" = pleno na LATAM
     - '\bsr\b\.?'
     - '\blead\b'
     - '\bprincipal\b'
@@ -72,6 +96,16 @@ domestic:
   location:
     - '^\W*(remote\W*|remoto\W*)?(brazil|brasil)(\W*(remote|remoto|only))?\W*$'
     - '^\W*(s[aã]o paulo|rio de janeiro|belo horizonte|curitiba|porto alegre|recife|florian[oó]polis|campinas|bras[ií]lia)\b'
+  # Alertas (LinkedIn/Jobright/Glassdoor) vêm como "São Paulo, São Paulo, Brazil"
+  # ou "Brazil (Remote)": qualquer local que cite o Brasil sem citar LATAM/mundo
+  # é tratado como vaga nacional (pagamento em real)
+  alert_location:
+    - '^(?!.*(latin|am[eé]rica|latam|worldwide|anywhere|global|mundo)).*\b(brazil|brasil)\b'
+  # Sinais de contratação brasileira no título/descrição
+  pay:
+    - 'R\$\s?\d'
+    - '\bBRL\b'
+    - '\bCLT\b'
   # Título em português indica vaga de empresa brasileira
   title:
     - '\banalista\b'
@@ -88,6 +122,10 @@ domestic:
 # Elegibilidade (você não tem autorização de trabalho fora do Brasil)
 # ---------------------------------------------------------------------
 eligibility:
+  # Vaga de alerta (só título) com local em outro país: "review" manda para
+  # Revisar (pode aceitar contractor de fora; confira na página da vaga),
+  # "discard" descarta. Limite por turno em alerts.max_foreign_per_run.
+  foreign_title_only: review
   # Localização estruturada que aceita candidatos do Brasil
   location_ok:
     - 'worldwide'
@@ -99,6 +137,8 @@ eligibility:
     - 'south america'
     - 'brazil'
     - 'brasil'
+    - 'am[eé]rica latina'
+    - '\bmundo\b'
   # Localização genérica, sem restrição explícita -> checa a descrição
   location_generic:
     - '^$'
@@ -211,3 +251,35 @@ scoring:
   required_section_markers:
     - '^\s*(requirements|minimum qualifications|basic qualifications|qualifications|must[- ]haves?)\b'
     - "^\\s*what you('ll)? (need|bring)"
+
+# ---------------------------------------------------------------------
+# Alertas por e-mail (LinkedIn, Glassdoor, Jobright), lidos por IMAP no
+# mesmo Gmail do aviso. Os alertas em si são configurados em cada site:
+# os filtros de lá (remoto, local, cargo) decidem o que chega aqui.
+# "from" é busca por trecho do remetente; "link" captura o id da vaga.
+# ---------------------------------------------------------------------
+alerts:
+  enabled: true
+  days: 2                        # e-mails recebidos nos últimos N dias
+  max_foreign_per_run: 3         # vagas de alerta com local em outro país, por turno
+  folder: ''                     # vazio = "Todos os e-mails" (inclui alertas arquivados por filtro)
+  platforms:
+    linkedin:
+      source: LinkedIn
+      from: [jobalerts-noreply@linkedin.com, jobs-listings@linkedin.com, jobs-noreply@linkedin.com]
+      parser: linkedin_text
+      link: 'linkedin\.com/(?:comm/)?jobs/view/(\d+)'
+      # Linhas do card que não são título/empresa/local (e-mail em PT ou EN)
+      noise: 'est[aá] contratando|is hiring|candidat|easy apply|candidatura simplificada|recrutando|actively recruiting|early applicant|promovid|promoted|alumni|ex-?alun|conex[aã]o|connection|^vagas de |^jobs? (in|for) |alerta de vaga|job alert|nova vaga corresponde|novas vagas dos seus|new jobs? (match|from)'
+      url: 'https://www.linkedin.com/jobs/view/{id}/'
+    glassdoor:
+      source: Glassdoor
+      from: [glassdoor.com]
+      link: 'glassdoor\.[a-z.]+/[^\s"]*?(?:jobListingId=|jl=)(\d+)'
+      url: 'https://www.glassdoor.com/job-listing/?jl={id}'
+    jobright:
+      source: Jobright
+      from: [noreply@jobright.ai]
+      parser: jobright_html
+      link: 'jobright\.ai/jobs/info/([0-9a-z]+)'
+      url: 'https://jobright.ai/jobs/info/{id}'

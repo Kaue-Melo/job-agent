@@ -1,9 +1,9 @@
 # Job Agent – vagas remotas internacionais de dados
 
-Agente que roda duas vezes por dia (12h e 19h, horário de São Paulo), coleta vagas remotas de BI e análise de dados, filtra as que aceitam candidatos do Brasil, calcula um score de compatibilidade com o meu perfil e envia as melhores por e-mail. A candidatura é feita por mim, e o acompanhamento fica no Google Sheets.
+Agente que roda duas vezes por dia (8h e 14h, horário de São Paulo), coleta vagas remotas de BI e análise de dados, filtra as que aceitam candidatos do Brasil, calcula um score de compatibilidade com o meu perfil e envia as melhores por e-mail. A candidatura é feita por mim, e o acompanhamento fica no Google Sheets.
 
 ```
-Fontes (Remotive, RemoteOK, We Work Remotely, Himalayas)
+Fontes (Himalayas, Jobicy, Remotive, RemoteOK, We Work Remotely + alertas do LinkedIn, Glassdoor e Jobright no Gmail)
   → filtro de título e recência
   → deduplicação contra a planilha
   → elegibilidade (localização, autorização de trabalho, idioma)
@@ -18,6 +18,7 @@ Fontes (Remotive, RemoteOK, We Work Remotely, Himalayas)
 |---|---|
 | `config.yaml` | Perfil, filtros, skills, pesos e limites. Toda personalização é feita aqui. |
 | `agent/sources.py` | Coletores das fontes gratuitas |
+| `agent/alerts.py` | Vagas dos alertas por e-mail (IMAP) |
 | `agent/eligibility.py` | Regras eliminatórias e de revisão |
 | `agent/scoring.py` | Score de compatibilidade |
 | `agent/sheets.py` | Abas TRIAGEM e MONITOR |
@@ -62,22 +63,57 @@ Em *Settings → Secrets and variables → Actions*, crie:
 
 Nunca coloque credenciais ou dados pessoais no código: o repositório é público.
 
-### 4. Teste local
+### 4. Agendamento (cron-job.org)
+O cron do GitHub Actions atrasa horas ou pula execuções, então o workflow só tem `workflow_dispatch` e quem dispara é o [cron-job.org](https://cron-job.org) (gratuito).
+
+1. **Token do GitHub:** *Settings → Developer settings → Fine-grained tokens → Generate new token*.
+   - Repository access: *Only select repositories* → `job-agent`
+   - Permissions → Repository → **Actions: Read and write** (nada mais)
+   - Anote a data de expiração para renovar o token no cron-job.org antes dela.
+2. **cron-job.org:** crie um job para cada turno, com fuso *America/Sao_Paulo*:
+
+| Campo | Turno manhã | Turno tarde |
+|---|---|---|
+| URL | `https://api.github.com/repos/<usuario>/job-agent/actions/workflows/job-agent.yml/dispatches` | igual |
+| Agendamento | todo dia, 08:00 | todo dia, 14:00 |
+| Método (Advanced) | POST | POST |
+| Body | `{"ref":"main","inputs":{"turno":"manha"}}` | `{"ref":"main","inputs":{"turno":"tarde"}}` |
+
+Headers (Advanced → Headers), nos dois jobs:
+
+| Header | Valor |
+|---|---|
+| `Accept` | `application/vnd.github+json` |
+| `Authorization` | `Bearer <token>` |
+| `X-GitHub-Api-Version` | `2022-11-28` |
+| `Content-Type` | `application/json` |
+
+A resposta esperada é **204**. Use *Test run* para conferir; a execução aparece em *Actions* em segundos. Ative a notificação de falha do cron-job.org para saber se o token expirar.
+
+Para mudar os horários, altere os jobs no cron-job.org e `run.turnos` no `config.yaml`.
+
+### 5. Alertas por e-mail (LinkedIn, Glassdoor, Jobright)
+O agente lê por IMAP (só leitura, sem marcar como lido) os alertas que chegam no mesmo Gmail do aviso, com a mesma senha de app. Não precisa de secret novo.
+
+- Os filtros ficam nos próprios sites: crie alertas com **remoto**, local **Latin America / Worldwide / Brazil**, cargos-alvo e frequência **diária**, enviados para esse Gmail.
+- Remetentes e padrões de link ficam em `alerts` no `config.yaml`. Se um alerta chegar e não virar vaga, o log mostra o formato dos links do e-mail para ajustar o padrão.
+- Os alertas trazem só título, empresa e local, então essas vagas entram como **Revisar** ("Só título") depois dos filtros de título e localização.
+
+### 6. Teste local
 ```bash
 pip install -r requirements.txt
 python -m pytest -q
 python -m agent.main --dry-run     # coleta e pontua sem escrever nada
 ```
 
-### 5. Primeira execução real
+### 7. Primeira execução real
 Em *Actions → job-agent → Run workflow*. A aba TRIAGEM é criada automaticamente.
 
 ## Observações
-- O cron do GitHub Actions pode atrasar alguns minutos.
-- O GitHub desativa agendamentos em repositórios públicos sem commits por 60 dias; um commit qualquer reativa.
+- Sem `schedule` no workflow, a regra do GitHub de desativar agendamentos após 60 dias sem commits não se aplica.
+- Volume: as fontes gratuitas trazem poucas vagas júnior/pleno abertas ao Brasil por semana (a Himalayas é a principal; a API pública da Remotive hoje só expõe ~16 vagas). Por isso a janela é de 21 dias e a planilha evita repetição.
 - Se uma fonte mudar o formato, ela aparece como `ERRO` no rodapé do e-mail e as demais continuam funcionando.
 
 ## Próximas fases
-- Leitura de alertas do LinkedIn, Glassdoor e Jobright pelo Gmail
 - CV ajustado por vaga e cover letter
 - Dashboard de acompanhamento das candidaturas

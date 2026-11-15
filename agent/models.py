@@ -12,6 +12,7 @@ class Job:
     location: str = ""
     source: str = ""
     published: datetime | None = None
+    title_only: bool = False     # sem descrição completa (ex.: alerta por e-mail)
 
     @property
     def key(self) -> str:

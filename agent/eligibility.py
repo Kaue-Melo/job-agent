@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from .models import Job, compile_any
 
 
+FOREIGN_PREFIX = "Local em outro país"
+
+
 @dataclass
 class EligibilityResult:
     status: str          # elegivel | revisar | inelegivel
@@ -24,6 +27,7 @@ class EligibilityChecker:
         self.red = [(r["reason"], re.compile(r["pattern"], re.I)) for r in cfg["red_flags"]]
         self.review = [(r["reason"], re.compile(r["pattern"], re.I)) for r in cfg["review_flags"]]
         self.language = [re.compile(p, re.I) for p in cfg["language_block"]]
+        self.foreign_title_only = cfg.get("foreign_title_only", "discard")
 
     def check(self, job: Job) -> EligibilityResult:
         location = (job.location or "").strip()
@@ -32,8 +36,12 @@ class EligibilityChecker:
         loc_explicit_ok = bool(location and self.location_ok.search(location))
         loc_generic = bool(self.location_generic.search(location.lower().strip(" -,")))
 
-        # 1) Localização estruturada que não inclui o Brasil
+        # 1) Localização estruturada que não inclui o Brasil. Vaga de alerta (sem
+        #    descrição) pode ir para revisão: algumas aceitam contractor de fora.
         if location and not loc_explicit_ok and not loc_generic:
+            if job.title_only and self.foreign_title_only == "review":
+                return EligibilityResult(
+                    "revisar", f"{FOREIGN_PREFIX} ({location}): confirme se aceita contractor de fora", False)
             return EligibilityResult("inelegivel", f"Localização restrita: {location}", False)
 
         # 2) Frases eliminatórias na descrição
