@@ -21,6 +21,7 @@ Fontes (Himalayas, Jobicy, Remotive, RemoteOK, We Work Remotely + alertas do Lin
 | `agent/alerts.py` | Vagas dos alertas por e-mail (IMAP) |
 | `agent/eligibility.py` | Regras eliminatórias e de revisão |
 | `agent/scoring.py` | Score de compatibilidade |
+| `agent/priority.py` | Bônus de prioridade (LATAM, contractor, fuso) para ordenar a seleção |
 | `agent/sheets.py` | Abas TRIAGEM e MONITOR |
 | `agent/notify.py` | E-mail do turno |
 | `agent/main.py` | Orquestração |
@@ -37,6 +38,19 @@ Fontes (Himalayas, Jobicy, Remotive, RemoteOK, We Work Remotely + alertas do Lin
 | Contexto | 15 | Aceita Brasil/LATAM/mundo explicitamente; contrato PJ/contractor |
 
 **Candidatar** ≥ 75 e elegível · **Revisar** ≥ 55 ou elegibilidade incerta · **Descartar** o resto ou inelegível.
+
+### Prioridade na seleção
+
+Como cada turno sugere no máximo `max_per_run` vagas, a ordem decide quais entram. Dentro de cada classificação, as vagas são ordenadas por **score + bônus de prioridade** (`config.yaml → priority`). O bônus não altera o score de compatibilidade e favorece os tipos de vaga que mais contratam brasileiros:
+
+| Grupo | Bônus | Onde procura |
+|---|---|---|
+| Empresa de talentos LATAM (BairesDev, Revelo, Strider, Turing…) | 10 | Empresa |
+| Aberta a LATAM / Américas / Brasil | 8 | Local e descrição |
+| Contractor / EOR (Deel, B2B, pagamento em USD) | 5 | Descrição |
+| Fuso das Américas (EST, PST, overlap com os EUA) | 3 | Descrição |
+
+O total é limitado por `max_bonus` (15). Os grupos encontrados aparecem no e-mail (⭐ Prioridade) e no fim da coluna ELEGIBILIDADE da TRIAGEM.
 
 ## Configuração (uma vez)
 

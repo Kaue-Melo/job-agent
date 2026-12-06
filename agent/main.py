@@ -91,7 +91,8 @@ def run(dry_run: bool = False) -> None:
     scorer = Scorer(cfg, today=now.date())
     evaluations = [scorer.evaluate(j) for j in filtered]
     candidates = [e for e in evaluations if e.classification in PRIORITY]
-    candidates.sort(key=lambda e: (PRIORITY[e.classification], -e.score))
+    # Dentro da classificação, vagas prioritárias (LATAM, contractor...) sobem
+    candidates.sort(key=lambda e: (PRIORITY[e.classification], -e.rank_score, -e.score))
     # Vagas de alerta com local em outro país: no máximo N por turno
     max_foreign = cfg.get("alerts", {}).get("max_foreign_per_run", 0)
     foreign = [e for e in candidates if e.eligibility_reason.startswith(FOREIGN_PREFIX)]
@@ -104,8 +105,9 @@ def run(dry_run: bool = False) -> None:
 
     # Log de avaliações: aparece no terminal e no log do GitHub Actions
     for e in sorted(evaluations, key=lambda e: -e.score):
-        log.info("%3d %-10s %-45s | %-20s | %-10s | %s", e.score, e.classification,
-                 e.job.title[:45], e.job.company[:20], e.job.source[:10], e.eligibility_reason[:60])
+        log.info("%3d %+3d %-10s %-45s | %-20s | %-10s | %s", e.score, e.priority_bonus,
+                 e.classification, e.job.title[:45], e.job.company[:20], e.job.source[:10],
+                 e.eligibility_reason[:60])
 
     if dry_run:
         return

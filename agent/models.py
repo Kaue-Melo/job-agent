@@ -31,6 +31,12 @@ class Evaluation:
     gaps: list[str] = field(default_factory=list)
     required_years: int | None = None
     breakdown: dict = field(default_factory=dict)
+    priority_bonus: int = 0       # só para ordenar a seleção (não entra no score)
+    priority_tags: list[str] = field(default_factory=list)
+
+    @property
+    def rank_score(self) -> int:
+        return self.score + self.priority_bonus
 
 
 def normalize(text: str) -> str:

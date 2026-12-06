@@ -253,6 +253,65 @@ scoring:
     - "^\\s*what you('ll)? (need|bring)"
 
 # ---------------------------------------------------------------------
+# Prioridade na seleção do turno (não altera o score de compatibilidade).
+# Vagas do tipo que mais contrata brasileiros sobem na fila: empresas de
+# talentos/nearshore, vagas abertas a LATAM, contrato contractor/EOR e
+# fuso das Américas. A ordem é: classificação, depois score + bônus.
+# where: company | location | text (título + descrição)
+# ---------------------------------------------------------------------
+priority:
+  max_bonus: 15
+  groups:
+    - label: 'Empresa de talentos LATAM'
+      bonus: 10
+      where: [company]
+      patterns:
+        - 'bairesdev'
+        - '\brevelo\b'
+        - '\bstrider\b'
+        - '\bturing\b'
+        - '\bandela\b'
+        - '\btoptal\b'
+        - '\bcrossover\b'
+        - 'lemon\.io'
+        - '\bx-team\b'
+        - '\bhowdy\b'
+        - '\bterminal\.io\b'
+        - '\barc\.dev\b'
+    - label: 'Aberta a LATAM'
+      bonus: 8
+      where: [location, text]
+      patterns:
+        - '\blatam\b'
+        - 'latin america'
+        - 'south america'
+        - '\bamericas\b'
+        - 'am[eé]rica latina'
+        - '\bbrazil\b'
+        - '\bbrasil\b'
+        - 'nearshore'
+    - label: 'Contractor/EOR'
+      bonus: 5
+      where: [text]
+      patterns:
+        - '\bcontractor\b'
+        - 'contract (role|position|basis)'
+        - '\bb2b\b'
+        - '\bdeel\b'
+        - '\boyster\s?hr\b'
+        - 'remote\.com'
+        - 'employer of record'
+        - '\beor\b'
+        - '(paid|payment|salary|compensation) in (usd|us dollars)'
+    - label: 'Fuso das Américas'
+      bonus: 3
+      where: [text]
+      patterns:
+        - '\b(est|edt|cst|pst|et|eastern|central|pacific)\s+(time\s?zone|hours|business hours)'
+        - '\bus time\s?zones?\b'
+        - 'overlap with (us|north american|est|pst|eastern)'
+
+# ---------------------------------------------------------------------
 # Alertas por e-mail (LinkedIn, Glassdoor, Jobright), lidos por IMAP no
 # mesmo Gmail do aviso. Os alertas em si são configurados em cada site:
 # os filtros de lá (remoto, local, cargo) decidem o que chega aqui.

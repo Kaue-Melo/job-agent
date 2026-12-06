@@ -12,6 +12,7 @@ from datetime import date
 
 from .eligibility import EligibilityChecker
 from .models import Evaluation, Job, compile_any
+from .priority import Prioritizer
 
 LEVEL_VALUE = {"have": 1.0, "partial": 0.5, "missing": 0.0}
 YEARS_RE = re.compile(
@@ -36,6 +37,7 @@ class Scorer:
         self.responsibilities = {k: compile_any(v) for k, v in cfg["responsibilities"].items()}
         self.contractor = compile_any(cfg["eligibility"]["contractor_signals"])
         self.eligibility = EligibilityChecker(cfg["eligibility"])
+        self.prioritizer = Prioritizer(cfg.get("priority"))
 
         start = date.fromisoformat(cfg["profile"]["career_start"])
         self.my_years = ((today or date.today()) - start).days / 365.25
@@ -134,6 +136,8 @@ class Scorer:
         if years and years > self.my_years:
             gaps.append(f"Pede {years}+ anos de experiência")
 
+        prio = self.prioritizer.evaluate(job)
+
         return Evaluation(
             job=job,
             score=score,
@@ -145,4 +149,6 @@ class Scorer:
             gaps=gaps,
             required_years=years,
             breakdown={k: round(v, 2) for k, v in parts.items()},
+            priority_bonus=prio.bonus,
+            priority_tags=prio.tags,
         )
