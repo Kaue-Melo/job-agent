@@ -65,7 +65,8 @@ class Sheet:
         rows = [[
             today, ev.score, ev.classification, ev.job.title, ev.job.company, ev.job.url,
             ev.job.location, ev.job.source, ", ".join(ev.strengths), ", ".join(ev.gaps),
-            ev.eligibility_reason, False, "",
+            ev.eligibility_reason + (f" | ⭐ {', '.join(ev.priority_tags)}" if ev.priority_tags else ""),
+            False, "",
         ] for ev in evaluations]
         self.triagem.append_rows(rows, value_input_option="USER_ENTERED",
                                  table_range="A1")

@@ -12,6 +12,7 @@ COLORS = {"Candidatar": "#1a7f37", "Revisar": "#b26a00"}
 def _card(ev: Evaluation) -> str:
     color = COLORS.get(ev.classification, "#666")
     j = ev.job
+    prio = f"<div>⭐ Prioridade: {escape(', '.join(ev.priority_tags))}</div>" if ev.priority_tags else ""
     return f"""
     <div style="border:1px solid #ddd;border-left:5px solid {color};border-radius:6px;padding:12px;margin:10px 0">
       <div style="font-size:16px"><b>{escape(j.title)}</b> – {escape(j.company)}</div>
@@ -20,6 +21,7 @@ def _card(ev: Evaluation) -> str:
       <div>✅ {escape(', '.join(ev.strengths) or '—')}</div>
       <div>⚠️ {escape(', '.join(ev.gaps) or 'nenhuma lacuna detectada')}</div>
       <div style="color:#555">🔎 {escape(ev.eligibility_reason)}</div>
+      {prio}
       <div style="margin-top:8px"><a href="{escape(j.url)}">Abrir vaga</a></div>
     </div>"""
 
